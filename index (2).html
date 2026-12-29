@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CIN and LLPIN checker</title>
+<style>
+:root{color-scheme:light;--bg:#f6f8fb;--card:#fff;--ink:#14213d;--mute:#56617a;--line:#d9dfea;--blue:#1d4ed8;--ok:#0f7a43;--bad:#b42318;--warn:#8a5300}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101624;--card:#182033;--ink:#e8edf7;--mute:#a7b1c7;--line:#2d3850;--blue:#8fb0ff;--ok:#5fd394;--bad:#ff9a8f;--warn:#f2c063}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:auto;padding:24px 16px}
+h1{font-size:1.75rem;margin:0 0 4px}h2{font-size:1.1rem;margin:28px 0 8px}
+p{color:var(--mute);margin:0 0 16px}
+label{font-weight:600;display:block;margin-bottom:6px}
+textarea,.wrap{width:100%;background:var(--card);border:1px solid var(--line);border-radius:8px}
+textarea{min-height:170px;padding:12px;color:inherit;font:16px/1.6 ui-monospace,Menlo,Consolas,monospace}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+button{min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:600 15px system-ui,sans-serif;cursor:pointer}
+button.main{background:var(--blue);border-color:var(--blue);color:var(--card)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#msg{min-height:24px;color:var(--bad);font-weight:600}
+#summary{font-weight:600;color:var(--ink)}
+.wrap{overflow:auto;max-height:70vh}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}
+th{position:sticky;top:0;background:var(--card);z-index:1}
+th:first-child,td:first-child{position:sticky;left:0;background:var(--card);border-right:1px solid var(--line);width:240px;max-width:62vw;white-space:normal;overflow-wrap:anywhere}
+th:first-child{z-index:2}
+td .id{display:inline-block;vertical-align:top;white-space:nowrap;overflow-x:auto;max-width:calc(100% - 1.4em)}
+.hint{display:none;margin:0 0 8px;font-size:14px}
+.id{font-family:ui-monospace,Menlo,Consolas,monospace}
+.warn{color:var(--warn);font-weight:700}.ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}
+td.err{white-space:normal;min-width:240px;font-weight:400}
+@media(max-width:600px){th,td{padding:8px}.id{font-size:11px}.hint{display:block}th:first-child,td:first-child{width:176px;max-width:176px;min-width:176px}td.err{min-width:164px;max-width:164px}}
+</style>
+</head>
+<body>
+<main>
+<h1>CIN and LLPIN checker</h1>
+<p>Paste company and LLP numbers to check their format and see what each one says. This does not confirm that a company is registered or active.</p>
+<label for="input">One number per line, up to 1,000</label>
+<textarea id="input" spellcheck="false" placeholder="L17110MH1973PLC019786&#10;AAA-1234"></textarea>
+<div class="bar">
+<button class="main" id="check">Check IDs</button>
+<button id="example">Try an example</button>
+<button id="clear">Clear</button>
+</div>
+<div id="msg" role="alert"></div>
+<section id="results" hidden>
+<p id="summary" aria-live="polite"></p>
+<div class="bar"><button id="copy">Copy results</button><button id="csv">Download CSV</button></div>
+<p id="note" role="status"></p>
+<textarea id="manual" aria-label="Results to copy" readonly hidden></textarea>
+<p class="hint">Swipe horizontally to view more columns →</p>
+<div class="wrap" tabindex="0"><table><thead></thead><tbody></tbody></table></div>
+</section>
+<h2>About these results</h2>
+<p>FLC and FTC: a Ministry of Statistics manual (ASI 2023–24) describes them as public and private foreign companies incorporated in India. Several private websites describe FLC as a financial lease company and FTC as a subsidiary of a foreign company. No MCA source confirming either was found.</p>
+<p>State codes DC, MR, ME, PN, UW and WR are marked unconfirmed because no MCA source for them was found. “Valid” means the format passed this page’s rules, not that MCA has a record of the company.</p>
+</main>
+<script>
+const STATES={AN:"Andaman and Nicobar Islands",AP:"Andhra Pradesh",AR:"Arunachal Pradesh",AS:"Assam",BR:"Bihar",CG:"Chhattisgarh",CT:"Chhattisgarh",CH:"Chandigarh",DD:"Daman and Diu (historical)",DH:"Dadra and Nagar Haveli (historical)",DN:"Dadra and Nagar Haveli (historical)",DL:"Delhi",GA:"Goa",GJ:"Gujarat",HR:"Haryana",HP:"Himachal Pradesh",JK:"Jammu and Kashmir",JH:"Jharkhand",KA:"Karnataka",KL:"Kerala",LA:"Ladakh",LD:"Lakshadweep",MP:"Madhya Pradesh",MH:"Maharashtra",MN:"Manipur",ML:"Meghalaya",MZ:"Mizoram",NL:"Nagaland",OD:"Odisha",OR:"Odisha",PB:"Punjab",PY:"Puducherry",RJ:"Rajasthan",SK:"Sikkim",TN:"Tamil Nadu",TZ:"Tamil Nadu (ROC Coimbatore)",TS:"Telangana",TG:"Telangana",TR:"Tripura",UK:"Uttarakhand",UR:"Uttarakhand",UT:"Uttarakhand",UP:"Uttar Pradesh",UW:"Uttar Pradesh (ROC UP-II)",WB:"West Bengal",WR:"West Bengal (ROC Kolkata-II)",DC:"Delhi (ROC Delhi-II)",MR:"Maharashtra (ROC Mumbai-II)",ME:"Maharashtra (ROC Nagpur)",PN:"Maharashtra (ROC Pune)"};
+const TYPES={PLC:"Public Limited Company",PTC:"Private Limited Company",OPC:"One Person Company",NPL:"Not-for-profit (Section 8)",GOI:"Government of India Company",SGC:"State Government Company",FLC:"FLC (meaning not confirmed by MCA)",FTC:"FTC (meaning not confirmed by MCA)",GAP:"Public company limited by guarantee",GAT:"Private company limited by guarantee",ULL:"Public Unlimited Company",ULT:"Private Unlimited Company"};
+const UNCONFIRMED=["DC","MR","ME","PN","UW","WR"];
+const COLS=["Input ID","Validation","Error message","ID type","Entity type","Listing status","State","Incorporation year","Company type","Duplicate"];
+const EXAMPLES=["L17110MH1973PLC019786","U72200TG2015PTC099999","AAA-1234","aaa1234","INVALID123","U12345XX2099ABC000001"];
+
+function checkCIN(id){
+  const r={type:"CIN",entity:"Company",errors:[]};
+  if(id.length!==21){r.errors.push(`Invalid CIN length: ${id.length} characters found. Expected 21.`);return r}
+  const [status,ind,st,year,own,reg]=[id[0],id.slice(1,6),id.slice(6,8),id.slice(8,12),id.slice(12,15),id.slice(15)];
+  const e=r.errors;
+  if(!/^[LU]$/.test(status))e.push(`Invalid listing status "${status}". Expected L or U.`);
+  if(!/^\d{5}$/.test(ind))e.push(`Industry code "${ind}" must be five digits.`);
+  if(!Object.hasOwn(STATES,st))e.push(`Unrecognized state code "${st}".`);
+  if(!/^\d{4}$/.test(year)||+year<1857||+year>new Date().getFullYear())e.push(`Invalid incorporation year "${year}".`);
+  if(!Object.hasOwn(TYPES,own))e.push(`Unrecognized ownership code "${own}".`);
+  if(!/^\d{6}$/.test(reg))e.push(`Registration number "${reg}" must be six digits.`);
+  if(!e.length&&UNCONFIRMED.includes(st))r.note=`State code ${st} is not confirmed by an MCA source. Check this number on MCA.`;
+  if(!e.length)Object.assign(r,{listing:status==="L"?"Listed":"Unlisted",state:`${STATES[st]} [${st}]${r.note?", unconfirmed":""}`,year,company:TYPES[own]});
+  return r;
+}
+function checkLLPIN(id){
+  const ok=/^[A-Z]{3}-?\d{4}$/.test(id);
+  return {type:"LLPIN",entity:"LLP",listing:ok?"Not applicable":"",state:ok?"Not encoded":"",year:ok?"Not encoded":"",company:ok?"Not applicable":"",errors:ok?[]:["Invalid LLPIN format. Expected three letters followed by four digits."]};
+}
+function check(raw){
+  const id=raw.toUpperCase();
+  let r;
+  if(/^[A-Z]{3}-/.test(id)||id.length===7||/^[A-Z]{3}-?\d{4}$/.test(id))r=checkLLPIN(id);
+  else if(/^[LU]/.test(id)||id.length>=15)r=checkCIN(id);
+  else r={type:"Unknown",errors:[`${id.length} characters found. A CIN has 21, and an LLPIN looks like AAA-1234.`]};
+  r.input=raw;
+  r.key=r.type==="LLPIN"?id.replace("-",""):id;
+  return r;
+}
+
+const $=s=>document.querySelector(s);
+let rows=[];
+const status=r=>r.errors.length?"Invalid":r.note?"Unconfirmed":"Valid";
+function cells(r){
+  const ok=!r.errors.length,d=v=>ok||r.type!=="Unknown"?v||"–":"–";
+  return [r.input,status(r),r.errors.join(" ")||r.note||"",r.type,ok?r.entity:d(r.entity),d(r.listing),d(r.state),d(r.year),d(r.company),r.dup?"Duplicate":""];
+}
+function el(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n}
+function reset(){rows=[];$("#note").textContent="";$("#manual").hidden=true;$("#results").hidden=true;$("#msg").textContent=""}
+function run(){
+  reset();
+  const lines=$("#input").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  if(!lines.length)return $("#msg").textContent="Please paste at least one CIN or LLPIN.";
+  if(lines.length>1000)return $("#msg").textContent=`You pasted ${lines.length} entries. The limit is 1,000, so remove ${lines.length-1000} and try again.`;
+  rows=lines.map(check);
+  const count={};
+  rows.forEach(r=>count[r.key]=(count[r.key]||0)+1);
+  rows.forEach(r=>r.dup=count[r.key]>1);
+  const body=document.createDocumentFragment();
+  for(const r of rows){
+    const tr=document.createElement("tr"),c=cells(r),ok=!r.errors.length;
+    const kind=status(r),tone={Valid:"ok",Invalid:"bad",Unconfirmed:"warn"}[kind],mark={Valid:"✓ ",Invalid:"✗ ",Unconfirmed:"? "}[kind];
+    c.forEach((v,i)=>{
+      if(i===0){
+        const td=el("td","");
+        td.append(el("span",mark,tone),el("span",v,"id"));
+        tr.append(td);
+      }else tr.append(el("td",v||"–",i===1?tone:i===2&&v?"err "+tone:""));
+    });
+    body.append(tr);
+  }
+  $("tbody").replaceChildren(body);
+  const n=k=>rows.filter(r=>status(r)===k).length;
+  $("#summary").textContent=`Total ${rows.length}, valid ${n("Valid")}, unconfirmed ${n("Unconfirmed")}, invalid ${n("Invalid")}, duplicate rows ${rows.filter(r=>r.dup).length}`;
+  $("#results").hidden=false;
+}
+const safe=v=>/^[=+\-@]/.test(v)?"'"+v:v;
+const table=()=>[COLS,...rows.map(cells)].map(row=>row.map(safe));
+
+const head=document.createElement("tr");
+COLS.forEach(c=>head.append(el("th",c)));
+$("thead").append(head);
+$("#check").onclick=run;
+$("#example").onclick=()=>{$("#input").value=EXAMPLES.join("\n");run()};
+$("#clear").onclick=()=>{$("#input").value="";reset();$("#input").focus()};
+$("#input").oninput=reset;
+const note=t=>$("#note").textContent=t;
+function oldCopy(text){
+  const box=$("#manual");
+  box.value=text;box.hidden=false;box.focus();box.select();box.setSelectionRange(0,text.length);
+  let ok=false;
+  try{ok=document.execCommand("copy")}catch{}
+  if(ok)box.hidden=true;
+  return ok;
+}
+$("#copy").onclick=async()=>{
+  const text=table().map(r=>r.join("\t")).join("\n");
+  let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true;$("#manual").hidden=true}catch{ok=oldCopy(text)}
+  note(ok?`Copied ${rows.length} results.`:"Copy was blocked. Long-press the box below, choose Select all, then Copy.");
+};
+$("#csv").onclick=()=>{
+  try{
+    const text=table().map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\r\n");
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob(["\ufeff"+text],{type:"text/csv;charset=utf-8"}));
+    a.download="CIN_LLPIN_Results.csv";
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    note("Download requested. If no file appears, open this page directly in Chrome.");
+  }catch{note("Download failed. Use Copy results instead.")}
+};
+</script>
+</body>
+</html>
